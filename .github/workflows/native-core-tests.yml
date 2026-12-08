@@ -1,0 +1,28 @@
+name: GLA Native Core Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native-core/**'
+      - '.github/workflows/native-core-tests.yml'
+  pull_request:
+    paths:
+      - 'native-core/**'
+      - '.github/workflows/native-core-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S native-core -B native-core/build -DGLA_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build native-core/build --config Release --parallel 2
+      - name: Test
+        run: ctest --test-dir native-core/build --output-on-failure
