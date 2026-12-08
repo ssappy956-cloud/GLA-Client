@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.20)
+project(gla_native_build_core LANGUAGES CXX)
+
+add_library(gla_build_core STATIC src/build_core.cpp)
+target_include_directories(gla_build_core PUBLIC include)
+target_compile_features(gla_build_core PUBLIC cxx_std_17)
+
+if(MSVC)
+    target_compile_options(gla_build_core PRIVATE /W4 /permissive-)
+else()
+    target_compile_options(gla_build_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
+endif()
+
+option(GLA_BUILD_TESTS "Build the native core unit tests" ON)
+if(GLA_BUILD_TESTS)
+    enable_testing()
+    add_executable(gla_build_core_tests tests/build_core_tests.cpp)
+    target_link_libraries(gla_build_core_tests PRIVATE gla_build_core)
+    add_test(NAME gla_build_core_tests COMMAND gla_build_core_tests)
+endif()
