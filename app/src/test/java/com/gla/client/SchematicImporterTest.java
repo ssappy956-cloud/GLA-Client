@@ -30,7 +30,7 @@ public class SchematicImporterTest {
         assertEquals(1, parsed.length);
         assertEquals(1, parsed.blocks.size());
         assertEquals("minecraft:stone", parsed.blocks.get(0).id);
-        assertEquals("{minecraft:cardinal_direction=\\\"north\\\"}", parsed.blocks.get(0).stateData);
+        assertEquals("{minecraft:cardinal_direction=\"north\"}", parsed.blocks.get(0).stateData);
         assertEquals(1, parsed.blocks.get(0).x);
         assertEquals(Integer.valueOf(1), parsed.materials.get("minecraft:stone"));
         assertTrue(!parsed.materials.containsKey("minecraft:air"));
