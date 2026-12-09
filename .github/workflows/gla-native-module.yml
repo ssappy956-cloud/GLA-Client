@@ -28,6 +28,7 @@ jobs:
         run: |
           git -C host/caramelclient apply \
             "$GITHUB_WORKSPACE/patches/caramelclient/0002-gla-brand-and-bundle-native-module.patch"
+          python3 scripts/apply_gla_host_branding.py --host host/caramelclient
 
       - name: Set up Android SDK and NDK for the GLA native module
         uses: android-actions/setup-android@v3
