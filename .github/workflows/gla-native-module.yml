@@ -46,19 +46,25 @@ jobs:
           cmake --build gla-native-mod/build/android-arm64 --target gla_client_mod --parallel 2
           test -f gla-native-mod/build/android-arm64/out/arm64-v8a/libgla_client_mod.so
 
-      - name: Assemble importable native module folder
+      - name: Assemble importable native module package
         run: |
           DIST="$GITHUB_WORKSPACE/gla-native-mod/dist/arm64-v8a"
-          mkdir -p "$DIST/gla-client"
-          cp gla-native-mod/manifest.json "$DIST/gla-client/manifest.json"
-          cp gla-native-mod/build/android-arm64/out/arm64-v8a/libgla_client_mod.so "$DIST/gla-client/libgla_client_mod.so"
-          printf '%s\n' "GLA native module dev build. Requires a compatible CaramelClient/SweetLoader host." > "$DIST/gla-client/BUILD-NOTE.txt"
-          (cd "$DIST" && zip -r gla-client-native-module.zip gla-client)
+          PACKAGE="$DIST/gla-client"
+          mkdir -p "$PACKAGE"
+          cp gla-native-mod/manifest.json "$PACKAGE/manifest.json"
+          cp gla-native-mod/build/android-arm64/out/arm64-v8a/libgla_client_mod.so "$PACKAGE/libgla_client_mod.so"
+          printf '%s\n' "GLA native module dev build. Requires a compatible CaramelClient/SweetLoader host. Not a standalone Minecraft APK." > "$PACKAGE/BUILD-NOTE.txt"
+          (cd "$PACKAGE" && zip -9 "$DIST/GLA-Client-Native.zip" manifest.json libgla_client_mod.so BUILD-NOTE.txt)
+          unzip -t "$DIST/GLA-Client-Native.zip"
+          test "$(unzip -Z1 "$DIST/GLA-Client-Native.zip" | grep -c '\.so$')" -eq 1
+          test "$(unzip -Z1 "$DIST/GLA-Client-Native.zip" | grep -c '^manifest\.json$')" -eq 1
 
-      - name: Upload native module artifact
+      - name: Upload importable package and expanded files
         uses: actions/upload-artifact@v4
         with:
           name: GLA-Native-Module-ARM64
-          path: gla-native-mod/dist/arm64-v8a
+          path: |
+            gla-native-mod/dist/arm64-v8a/GLA-Client-Native.zip
+            gla-native-mod/dist/arm64-v8a/gla-client/
           if-no-files-found: error
           retention-days: 14
