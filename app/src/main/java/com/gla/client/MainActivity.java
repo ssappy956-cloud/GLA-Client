@@ -145,8 +145,8 @@ public class MainActivity extends Activity {
         LinearLayout build=card();
         add(build,"02  /  AUTOBUILD",12,GREEN,true);
         add(build,"Construtor automático",21,Color.WHITE,true);
-        add(build,"Importe uma estrutura Sponge .schem (v2/v3) e gere o plano de blocos e a lista de materiais. A origem escolhida será usada sem deslocamento escondido. Esta versão ainda não coloca blocos dentro do jogo.",13,0xFFB4C2B8,false);
-        Button chooseSchematic=button("IMPORTAR ESTRUTURA .SCHEM");
+        add(build,"Importe uma estrutura Bedrock .mcstructure ou Sponge .schem (v2/v3) e gere o plano de blocos e a lista de materiais. A origem escolhida será usada sem deslocamento escondido. Esta versão ainda não coloca blocos dentro do jogo.",13,0xFFB4C2B8,false);
+        Button chooseSchematic=button("IMPORTAR .MCSTRUCTURE / .SCHEM");
         chooseSchematic.setOnClickListener(v->chooseSchematic());
         build.addView(chooseSchematic,lp(12,6));
         schematicLabel=label("Nenhuma estrutura selecionada",12,0xFF9BAFA2,false);
@@ -321,11 +321,11 @@ public class MainActivity extends Activity {
                 String plan="GLA-AutoBuild-Plan-"+stamp+".csv";
                 String materials="GLA-AutoBuild-Materials-"+stamp+".csv";
                 saveCsv(plan,out->{
-                    out.write("world_x,world_y,world_z,local_x,local_y,local_z,block_id\n");
+                    out.write("world_x,world_y,world_z,local_x,local_y,local_z,block_id,block_states\n");
                     for(SchematicImporter.Block block:schematic.blocks){
                         int[] rotated=NativeCore.rotateOffset(block.x,block.z,rotation);
                         int rx=rotated[0],rz=rotated[1];
-                        out.write((ox+rx)+","+(oy+block.y)+","+(oz+rz)+","+block.x+","+block.y+","+block.z+","+csvCell(block.id)+"\n");
+                        out.write((ox+rx)+","+(oy+block.y)+","+(oz+rz)+","+block.x+","+block.y+","+block.z+","+csvCell(block.id)+","+csvCell(block.stateData)+"\n");
                     }
                 });
                 saveCsv(materials,out->{
@@ -334,7 +334,7 @@ public class MainActivity extends Activity {
                         out.write(csvCell(entry.getKey())+","+entry.getValue()+"\n");
                     out.write("TOTAL,"+schematic.blocks.size()+"\n");
                 });
-                String report="Plano AutoBuild gerado.\nDimensões: "+schematic.width+" × "+schematic.height+" × "+schematic.length
+                String report="Plano AutoBuild gerado.\nFormato: "+schematic.format+"\nDimensões: "+schematic.width+" × "+schematic.height+" × "+schematic.length
                     +"\nBlocos não vazios: "+schematic.blocks.size()+"\nTipos de blocos: "+schematic.materials.size()
                     +"\nOrigem exata: "+ox+", "+oy+", "+oz+"\nRotação: "+(rotation*90)+"°\n\n"
                     +plan+"\n"+materials+"\n\nDownloads/GLA Client";
