@@ -1,0 +1,58 @@
+diff --git a/include/pl/runtime/LocalPlayer.hpp b/include/pl/runtime/LocalPlayer.hpp
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/include/pl/runtime/LocalPlayer.hpp
+@@ -0,0 +1,25 @@
++#pragma once
++
++/**
++ * @file LocalPlayer.hpp
++ * @brief Public read-only local-player snapshot API for native modules.
++ *
++ * The values come from SweetLoader's local-player feed. A false return means
++ * the feed has not produced a fresh snapshot for this session/build; callers
++ * must not substitute guessed coordinates.
++ */
++
++#include "pl/Export.hpp"
++
++namespace pl::runtime {
++
++/** True when a fresh local-player snapshot is available. */
++PL_EXPORT bool IsLocalPlayerAvailable();
++
++/** Reads a fresh entity-origin position in world coordinates. */
++PL_EXPORT bool ReadLocalPlayerPosition(float out[3]);
++
++/** Reads a fresh view rotation in degrees: yaw, pitch. */
++PL_EXPORT bool ReadLocalPlayerRotation(float out[2]);
++
++} // namespace pl::runtime
+diff --git a/src/pl/runtime/GameLocalPlayer.h b/src/pl/runtime/GameLocalPlayer.h
+index 1111111..2222222 100644
+--- a/src/pl/runtime/GameLocalPlayer.h
++++ b/src/pl/runtime/GameLocalPlayer.h
+@@ -1,5 +1,9 @@
+ #pragma once
+ 
++#include "pl/Export.hpp"
++
+ #include <cstdint>
+ 
++// GLA Client modification: export the existing read-only local-player snapshot API to native modules.
++
+ /**
+  * @file GameLocalPlayer.h
+  * @brief Local-player position/rotation feed for the in-world Voice nametag icons.
+@@
+-bool IsLocalPlayerAvailable();
++PL_EXPORT bool IsLocalPlayerAvailable();
+@@
+-bool ReadLocalPlayerPosition(float out[3]);
++PL_EXPORT bool ReadLocalPlayerPosition(float out[3]);
+@@
+-bool ReadLocalPlayerRotation(float out[2]);
++PL_EXPORT bool ReadLocalPlayerRotation(float out[2]);
+ 
+ } // namespace pl::runtime

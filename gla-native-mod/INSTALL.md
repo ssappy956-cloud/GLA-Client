@@ -17,15 +17,19 @@ installed directly into the Play Store Minecraft app.
 
 ## Expected first-test result
 
-The module should display a green GLA diagnostic HUD that says the AutoMapArt
-native planning core is linked. It also explicitly reports that the live
-world/inventory feed is not connected and that automatic block placement is
-disabled. This proves only that the GLA-owned native module loaded and its
-menu/HUD registered; it does not prove AutoMapArt construction works.
+The module should display a green GLA diagnostic HUD. When the local-player
+feed is available it shows the current X/Y/Z position. When no fresh snapshot
+is available it says so instead of inventing coordinates. It also explicitly
+reports that the inventory/block feed is not connected and that automatic
+block placement is disabled.
+
+This proves only that the GLA-owned native module loaded, its menu/HUD
+registered and the local position feed returned a fresh snapshot. It does not
+prove AutoMapArt construction works.
 
 ## Device/version caveat
 
 The package targets `arm64-v8a` and Android API 28+. The user's Infinix
 Android 16 device and exact Bedrock build still need a physical-device
-compatibility check. This first module does not install any Minecraft function
-hooks, so it does not certify version-specific hook support for other modules.
+compatibility check. The local-player feed is an existing host feature; the
+new patch only exposes its read-only API to external native modules.

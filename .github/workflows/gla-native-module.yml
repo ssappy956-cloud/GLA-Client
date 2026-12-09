@@ -19,6 +19,11 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - name: Apply GLA's read-only local-player SDK export
+        run: |
+          git -C host/caramelclient/app/src/main/cpp/sweetloader apply \
+            "$GITHUB_WORKSPACE/patches/sweetloader/0001-export-local-player-api.patch"
+
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
@@ -41,10 +46,16 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DSWEETLOADER_ANDROID_ROOT="$GITHUB_WORKSPACE/host/caramelclient/app/src/main/cpp/sweetloader"
 
-      - name: Build native GLA module
+      - name: Build native GLA module and verify the game-data API link
         run: |
           cmake --build gla-native-mod/build/android-arm64 --target gla_client_mod --parallel 2
-          test -f gla-native-mod/build/android-arm64/out/arm64-v8a/libgla_client_mod.so
+          MODULE="gla-native-mod/build/android-arm64/out/arm64-v8a/libgla_client_mod.so"
+          test -f "$MODULE"
+          NM="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          SWEETLOADER="$(find gla-native-mod/build/android-arm64 -name libsweetloader.so -print -quit)"
+          test -n "$SWEETLOADER"
+          "$NM" -D -C --defined-only "$SWEETLOADER" | grep -F "pl::runtime::ReadLocalPlayerPosition"
+          "$NM" -D -C -u "$MODULE" | grep -F "pl::runtime::ReadLocalPlayerPosition"
 
       - name: Assemble importable native module package
         run: |
@@ -56,7 +67,7 @@ jobs:
           printf '%s\n' "GLA native module dev build. Requires a compatible CaramelClient/SweetLoader host. Not a standalone Minecraft APK." > "$PACKAGE/BUILD-NOTE.txt"
           (cd "$PACKAGE" && zip -9 "$DIST/GLA-Client-Native.zip" manifest.json libgla_client_mod.so BUILD-NOTE.txt)
           unzip -t "$DIST/GLA-Client-Native.zip"
-          test "$(unzip -Z1 "$DIST/GLA-Client-Native.zip" | grep -c '\.so$')" -eq 1
+          test "$(unzip -Z1 "$DIST/GLA-Client-Native.zip" | grep -c '^libgla_client_mod\.so$')" -eq 1
           test "$(unzip -Z1 "$DIST/GLA-Client-Native.zip" | grep -c '^manifest\.json$')" -eq 1
 
       - name: Upload importable package and expanded files
