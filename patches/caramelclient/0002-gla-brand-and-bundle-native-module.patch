@@ -8,14 +8,14 @@ index 76af30d..1111111 100644
 +import android.content.Context;
  import android.os.FileObserver;
  import android.util.Log;
-@@ -28,5 +29,6 @@ import java.io.FileWriter;
+@@ -26,5 +27,6 @@ import java.io.FileWriter;
  import java.io.FileOutputStream;
  import java.io.IOException;
 +import java.io.InputStream;
  import java.lang.reflect.Type;
  import java.util.ArrayList;
  import java.util.Arrays;
-@@ -503,6 +505,83 @@ public class ModManager {
+@@ -504,6 +506,83 @@ public class ModManager {
          notifyModsChanged();
      }
  
@@ -141,7 +141,7 @@ diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
 index 20f4413..1111111 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
-@@ -49,5 +49,6 @@
+@@ -50,5 +50,6 @@
 -    <application
 +    <!-- GLA Client modification: use the GLA green/black launcher icon. -->
 +    <application
