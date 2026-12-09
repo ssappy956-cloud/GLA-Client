@@ -125,7 +125,7 @@ public final class SchematicImporter {
                 int x = i % width;
                 int z = (i / width) % length;
                 int y = i / (width * length);
-                addBlock(blocks, materials, x, y, z, id, states.get(paletteIndex));
+                addBlock(blocks, materials, x, y, z, id);
             }
         }
         return new Schematic(width, height, length, blocks, materials, "Sponge .schem v2/v3");
@@ -200,7 +200,7 @@ public final class SchematicImporter {
             int z = i % length;
             int y = (i / length) % height;
             int x = i / (length * height);
-            addBlock(blocks, materials, x, y, z, id);
+            addBlock(blocks, materials, x, y, z, id, states.get(paletteIndex));
         }
         return new Schematic(width, height, length, blocks, materials,
             "Bedrock .mcstructure v" + version);
