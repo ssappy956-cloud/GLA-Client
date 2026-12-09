@@ -9,7 +9,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,11 +17,11 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
 
 /**
- * Minimal bounded reader for Sponge Schematic v2/v3 NBT files.
- * It creates a placement plan only; it never connects to the Minecraft process.
+ * Bounded readers for Sponge .schem v2/v3 and Bedrock .mcstructure files.
+ * The result is an offline placement plan; it does not modify the game world.
  */
 public final class SchematicImporter {
-    private static final int MAX_COMPRESSED_BYTES = 96 * 1024 * 1024;
+    private static final int MAX_INPUT_BYTES = 96 * 1024 * 1024;
     private static final int MAX_NBT_BYTES = 160 * 1024 * 1024;
     private static final long MAX_BLOCKS = 750_000L;
     private static final int MAX_DIMENSION = 4096;
@@ -47,33 +46,194 @@ public final class SchematicImporter {
         public final int length;
         public final List<Block> blocks;
         public final Map<String, Integer> materials;
+        public final String format;
 
         Schematic(int width, int height, int length, List<Block> blocks,
-                  Map<String, Integer> materials) {
+                  Map<String, Integer> materials, String format) {
             this.width = width;
             this.height = height;
             this.length = length;
             this.blocks = Collections.unmodifiableList(blocks);
             this.materials = Collections.unmodifiableMap(materials);
+            this.format = format;
         }
     }
 
     public static Schematic read(InputStream source) throws IOException {
         if (source == null) throw new IOException("Arquivo não disponível.");
-        byte[] compressed = readLimited(source, MAX_COMPRESSED_BYTES);
-        byte[] nbt = decompressIfNeeded(compressed);
-        Object rootValue = new NbtReader(nbt).readRoot();
-        if (!(rootValue instanceof Map)) throw new IOException("NBT sem estrutura raiz válida.");
+        byte[] file = readLimited(source, MAX_INPUT_BYTES);
+        IOException spongeError;
+        try {
+            byte[] nbt = decompressSpongeIfNeeded(file);
+            Map<String, Object> root = readRoot(nbt, false);
+            return readSponge(root);
+        } catch (IOException ex) {
+            spongeError = ex;
+        }
 
-        @SuppressWarnings("unchecked")
-        Map<String, Object> root = (Map<String, Object>) rootValue;
+        try {
+            Map<String, Object> root = readRoot(file, true);
+            return readBedrock(root);
+        } catch (IOException ex) {
+            throw new IOException(
+                "Formato não reconhecido. Use Sponge .schem v2/v3 ou Bedrock .mcstructure. Detalhe: "
+                    + ex.getMessage(),
+                spongeError);
+        }
+    }
+
+    private static Schematic readSponge(Map<String, Object> root) throws IOException {
         Object nested = root.get("Schematic");
-        Map<String, Object> data = nested instanceof Map
-            ? castMap(nested) : root;
-
+        Map<String, Object> data = nested instanceof Map ? castMap(nested) : root;
         int width = number(data.get("Width"), "Width");
         int height = number(data.get("Height"), "Height");
         int length = number(data.get("Length"), "Length");
+        long total = checkedBlockCount(width, height, length);
+
+        Object paletteValue = data.get("Palette");
+        Object blockDataValue = data.get("BlockData");
+        if (!(paletteValue instanceof Map) || !(blockDataValue instanceof byte[])) {
+            throw new IOException("Sponge .schem exige Palette e BlockData.");
+        }
+
+        Map<String, Object> paletteRaw = castMap(paletteValue);
+        if (paletteRaw.isEmpty()) throw new IOException("A paleta da estrutura está vazia.");
+        Map<Integer, String> palette = new HashMap<>();
+        int maxIndex = -1;
+        for (Map.Entry<String, Object> entry : paletteRaw.entrySet()) {
+            if (!(entry.getValue() instanceof Number)) {
+                throw new IOException("Índice inválido na paleta: " + entry.getKey());
+            }
+            int index = ((Number) entry.getValue()).intValue();
+            if (index < 0 || index > 1_000_000) throw new IOException("Índice de paleta fora do limite.");
+            palette.put(index, entry.getKey());
+            maxIndex = Math.max(maxIndex, index);
+        }
+        if (maxIndex + 1 != palette.size()) throw new IOException("A paleta contém índices não contínuos.");
+
+        byte[] blockData = (byte[]) blockDataValue;
+        int[] cursor = new int[]{0};
+        List<Block> blocks = new ArrayList<>();
+        Map<String, Integer> materials = new TreeMap<>();
+        for (int i = 0; i < total; i++) {
+            int paletteIndex = readVarInt(blockData, cursor);
+            String id = palette.get(paletteIndex);
+            if (id == null) throw new IOException("A estrutura referencia um bloco ausente na paleta.");
+            if (!isAir(id)) {
+                // Sponge stores X fastest, then Z, then Y.
+                int x = i % width;
+                int z = (i / width) % length;
+                int y = i / (width * length);
+                addBlock(blocks, materials, x, y, z, id);
+            }
+        }
+        return new Schematic(width, height, length, blocks, materials, "Sponge .schem v2/v3");
+    }
+
+    private static Schematic readBedrock(Map<String, Object> root) throws IOException {
+        int version = number(root.get("format_version"), "format_version");
+        if (version != 1 && version != 2) {
+            throw new IOException("Versão .mcstructure não suportada: " + version);
+        }
+        int[] size = toIntArray(root.get("size"), "size");
+        if (size.length != 3) throw new IOException("O campo size precisa conter X, Y e Z.");
+        int width = size[0], height = size[1], length = size[2];
+        long total = checkedBlockCount(width, height, length);
+
+        Object structureValue = root.get("structure");
+        Map<String, Object> structure;
+        if (structureValue instanceof Map) {
+            structure = castMap(structureValue);
+        } else if (structureValue instanceof byte[]) {
+            int compression = root.get("compression") instanceof Number
+                ? ((Number) root.get("compression")).intValue() : 0;
+            if (compression != 1) {
+                throw new IOException("O campo structure está comprimido, mas compression não é 1.");
+            }
+            byte[] innerNbt = inflateZlib((byte[]) structureValue);
+            structure = readRoot(innerNbt, true);
+        } else {
+            throw new IOException("Campo structure ausente ou inválido.");
+        }
+
+        Object paletteRootValue = structure.get("palette");
+        if (!(paletteRootValue instanceof Map)) throw new IOException("Paleta .mcstructure ausente.");
+        Map<String, Object> paletteRoot = castMap(paletteRootValue);
+        Object defaultValue = paletteRoot.get("default");
+        if (!(defaultValue instanceof Map)) throw new IOException("Paleta default .mcstructure ausente.");
+        Map<String, Object> defaultPalette = castMap(defaultValue);
+        Object blockPaletteValue = defaultPalette.get("block_palette");
+        if (!(blockPaletteValue instanceof List)) throw new IOException("block_palette ausente.");
+        List<?> blockPalette = (List<?>) blockPaletteValue;
+        List<String> identifiers = new ArrayList<>(blockPalette.size());
+        for (Object entry : blockPalette) {
+            if (!(entry instanceof Map)) throw new IOException("Entrada inválida em block_palette.");
+            Object name = castMap(entry).get("name");
+            if (!(name instanceof String) || ((String) name).isEmpty()) {
+                throw new IOException("Uma entrada da block_palette não tem name.");
+            }
+            identifiers.add((String) name);
+        }
+
+        Object blockIndicesValue = structure.get("block_indices");
+        int[] primaryLayer = firstIndexLayer(blockIndicesValue);
+        if (primaryLayer.length != total) {
+            throw new IOException("block_indices não corresponde ao tamanho da estrutura.");
+        }
+
+        List<Block> blocks = new ArrayList<>();
+        Map<String, Integer> materials = new TreeMap<>();
+        for (int i = 0; i < primaryLayer.length; i++) {
+            int paletteIndex = primaryLayer[i];
+            if (paletteIndex < 0) continue; // -1 is a structure void.
+            if (paletteIndex >= identifiers.size()) {
+                throw new IOException("block_indices aponta para uma posição inexistente da paleta.");
+            }
+            String id = identifiers.get(paletteIndex);
+            if (isAir(id)) continue;
+
+            // Bedrock .mcstructure indices are in ZYX order: Z, then Y, then X.
+            int z = i % length;
+            int y = (i / length) % height;
+            int x = i / (length * height);
+            addBlock(blocks, materials, x, y, z, id);
+        }
+        return new Schematic(width, height, length, blocks, materials,
+            "Bedrock .mcstructure v" + version);
+    }
+
+    private static void addBlock(List<Block> blocks, Map<String, Integer> materials,
+                                 int x, int y, int z, String id) {
+        blocks.add(new Block(x, y, z, id));
+        Integer previous = materials.get(id);
+        materials.put(id, previous == null ? 1 : previous + 1);
+    }
+
+    private static int[] firstIndexLayer(Object value) throws IOException {
+        if (value instanceof int[]) return (int[]) value;
+        if (!(value instanceof List)) throw new IOException("block_indices inválido.");
+        List<?> list = (List<?>) value;
+        if (list.isEmpty()) throw new IOException("block_indices está vazio.");
+        Object first = list.get(0);
+        if (first instanceof int[]) return (int[]) first;
+        if (first instanceof List) return toIntArray(first, "block_indices");
+        if (first instanceof Number) return toIntArray(list, "block_indices");
+        throw new IOException("Camada principal de block_indices inválida.");
+    }
+
+    private static int[] toIntArray(Object value, String field) throws IOException {
+        if (value instanceof int[]) return (int[]) value;
+        if (!(value instanceof List)) throw new IOException(field + " não é uma lista de inteiros.");
+        List<?> list = (List<?>) value;
+        int[] result = new int[list.size()];
+        for (int i = 0; i < result.length; i++) {
+            if (!(list.get(i) instanceof Number)) throw new IOException(field + " contém valor não inteiro.");
+            result[i] = ((Number) list.get(i)).intValue();
+        }
+        return result;
+    }
+
+    private static long checkedBlockCount(int width, int height, int length) throws IOException {
         if (width <= 0 || height <= 0 || length <= 0 ||
             width > MAX_DIMENSION || height > MAX_DIMENSION || length > MAX_DIMENSION) {
             throw new IOException("Dimensões inválidas ou grandes demais para importar.");
@@ -83,48 +243,7 @@ public final class SchematicImporter {
             throw new IOException("A estrutura tem " + total +
                 " posições. O limite seguro desta versão é " + MAX_BLOCKS + ".");
         }
-
-        Object paletteValue = data.get("Palette");
-        Object blockDataValue = data.get("BlockData");
-        if (!(paletteValue instanceof Map) || !(blockDataValue instanceof byte[])) {
-            throw new IOException("Arquivo não reconhecido. Esta versão aceita Sponge .schem v2/v3 com Palette e BlockData.");
-        }
-
-        Map<String, Object> paletteRaw = castMap(paletteValue);
-        if (paletteRaw.isEmpty()) throw new IOException("A paleta da estrutura está vazia.");
-        int maxPaletteIndex = -1;
-        Map<Integer, String> palette = new HashMap<>();
-        for (Map.Entry<String, Object> entry : paletteRaw.entrySet()) {
-            if (!(entry.getValue() instanceof Number)) {
-                throw new IOException("Índice inválido na paleta: " + entry.getKey());
-            }
-            int index = ((Number) entry.getValue()).intValue();
-            if (index < 0 || index > 1_000_000) throw new IOException("Índice de paleta fora do limite.");
-            palette.put(index, entry.getKey());
-            if (index > maxPaletteIndex) maxPaletteIndex = index;
-        }
-        if (maxPaletteIndex + 1 > palette.size()) {
-            throw new IOException("A paleta contém índices não contínuos; arquivo não suportado.");
-        }
-
-        byte[] blockData = (byte[]) blockDataValue;
-        List<Block> blocks = new ArrayList<>();
-        Map<String, Integer> materials = new TreeMap<>();
-        int[] cursor = new int[]{0};
-        for (int i = 0; i < total; i++) {
-            int paletteIndex = readVarInt(blockData, cursor);
-            String id = palette.get(paletteIndex);
-            if (id == null) throw new IOException("A estrutura referencia um bloco ausente na paleta (" + paletteIndex + ").");
-            if (!isAir(id)) {
-                int x = i % width;
-                int z = (i / width) % length;
-                int y = i / (width * length);
-                blocks.add(new Block(x, y, z, id));
-                Integer previous = materials.get(id);
-                materials.put(id, previous == null ? 1 : previous + 1);
-            }
-        }
-        return new Schematic(width, height, length, blocks, materials);
+        return total;
     }
 
     @SuppressWarnings("unchecked")
@@ -164,35 +283,49 @@ public final class SchematicImporter {
         byte[] buffer = new byte[8192];
         int read;
         while ((read = in.read(buffer)) != -1) {
-            if (out.size() > limit - read) throw new IOException("Arquivo comprimido excede o limite de segurança.");
+            if (read > limit - out.size()) throw new IOException("Arquivo excede o limite de segurança.");
             out.write(buffer, 0, read);
         }
         return out.toByteArray();
     }
 
-    private static byte[] decompressIfNeeded(byte[] bytes) throws IOException {
+    private static byte[] decompressSpongeIfNeeded(byte[] bytes) throws IOException {
         if (bytes.length == 0) throw new IOException("Arquivo vazio.");
-        InputStream decoder;
         if (bytes.length >= 2 && (bytes[0] & 0xff) == 0x1f && (bytes[1] & 0xff) == 0x8b) {
-            decoder = new GZIPInputStream(new ByteArrayInputStream(bytes));
-        } else if ((bytes[0] & 0xff) == 10) {
-            if (bytes.length > MAX_NBT_BYTES) throw new IOException("NBT excede o limite de segurança.");
-            return bytes;
-        } else {
-            decoder = new InflaterInputStream(new ByteArrayInputStream(bytes));
+            try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+                return readLimited(in, MAX_NBT_BYTES);
+            }
         }
-        try (InputStream in = decoder) {
+        if ((bytes[0] & 0xff) == 10) return bytes;
+        try (InputStream in = new InflaterInputStream(new ByteArrayInputStream(bytes))) {
             return readLimited(in, MAX_NBT_BYTES);
         } catch (IOException ex) {
-            throw new IOException("Não foi possível descompactar o .schem. Use Sponge v2/v3 em NBT gzip/zlib.", ex);
+            throw new IOException("Não foi possível descompactar o Sponge .schem.", ex);
         }
+    }
+
+    private static byte[] inflateZlib(byte[] bytes) throws IOException {
+        try (InputStream in = new InflaterInputStream(new ByteArrayInputStream(bytes))) {
+            return readLimited(in, MAX_NBT_BYTES);
+        } catch (IOException ex) {
+            throw new IOException("Não foi possível descompactar o campo structure do .mcstructure.", ex);
+        }
+    }
+
+    private static Map<String, Object> readRoot(byte[] bytes, boolean littleEndian) throws IOException {
+        NbtReader reader = new NbtReader(bytes, littleEndian);
+        Object root = reader.readRoot();
+        if (!(root instanceof Map)) throw new IOException("NBT sem compound raiz.");
+        return castMap(root);
     }
 
     private static final class NbtReader {
         private final DataInputStream in;
+        private final boolean littleEndian;
 
-        NbtReader(byte[] data) {
+        NbtReader(byte[] data, boolean littleEndian) {
             in = new DataInputStream(new ByteArrayInputStream(data));
+            this.littleEndian = littleEndian;
         }
 
         Object readRoot() throws IOException {
@@ -206,19 +339,19 @@ public final class SchematicImporter {
             if (depth > MAX_DEPTH) throw new IOException("NBT muito aninhado.");
             switch (type) {
                 case 1: return in.readByte();
-                case 2: return in.readShort();
-                case 3: return in.readInt();
-                case 4: return in.readLong();
-                case 5: return in.readFloat();
-                case 6: return in.readDouble();
+                case 2: return readShort();
+                case 3: return readInt();
+                case 4: return readLong();
+                case 5: return Float.intBitsToFloat(readInt());
+                case 6: return Double.longBitsToDouble(readLong());
                 case 7: {
-                    int size = checkedLength(in.readInt(), MAX_NBT_BYTES, "byte array");
+                    int size = checkedLength(readInt(), MAX_NBT_BYTES, "byte array");
                     byte[] value = new byte[size]; in.readFully(value); return value;
                 }
                 case 8: return readString();
                 case 9: {
                     int childType = in.readUnsignedByte();
-                    int size = checkedLength(in.readInt(), 5_000_000, "list");
+                    int size = checkedLength(readInt(), 5_000_000, "list");
                     List<Object> list = new ArrayList<>(Math.min(size, 100_000));
                     for (int i = 0; i < size; i++) list.add(readPayload(childType, depth + 1));
                     return list;
@@ -236,23 +369,60 @@ public final class SchematicImporter {
                     return compound;
                 }
                 case 11: {
-                    int size = checkedLength(in.readInt(), 20_000_000, "int array");
+                    int size = checkedLength(readInt(), 20_000_000, "int array");
                     int[] value = new int[size];
-                    for (int i = 0; i < size; i++) value[i] = in.readInt();
+                    for (int i = 0; i < size; i++) value[i] = readInt();
                     return value;
                 }
                 case 12: {
-                    int size = checkedLength(in.readInt(), 20_000_000, "long array");
+                    int size = checkedLength(readInt(), 20_000_000, "long array");
                     long[] value = new long[size];
-                    for (int i = 0; i < size; i++) value[i] = in.readLong();
+                    for (int i = 0; i < size; i++) value[i] = readLong();
                     return value;
                 }
                 default: throw new IOException("Tipo NBT desconhecido: " + type);
             }
         }
 
+        private short readShort() throws IOException {
+            if (!littleEndian) return in.readShort();
+            int a = in.readUnsignedByte();
+            int b = in.readUnsignedByte();
+            return (short) ((b << 8) | a);
+        }
+
+        private int readUnsignedShort() throws IOException {
+            if (!littleEndian) return in.readUnsignedShort();
+            int a = in.readUnsignedByte();
+            int b = in.readUnsignedByte();
+            return (b << 8) | a;
+        }
+
+        private int readInt() throws IOException {
+            if (!littleEndian) return in.readInt();
+            int a = in.readUnsignedByte();
+            int b = in.readUnsignedByte();
+            int c = in.readUnsignedByte();
+            int d = in.readUnsignedByte();
+            return (d << 24) | (c << 16) | (b << 8) | a;
+        }
+
+        private long readLong() throws IOException {
+            if (!littleEndian) return in.readLong();
+            long a = in.readUnsignedByte();
+            long b = in.readUnsignedByte();
+            long c = in.readUnsignedByte();
+            long d = in.readUnsignedByte();
+            long e = in.readUnsignedByte();
+            long f = in.readUnsignedByte();
+            long g = in.readUnsignedByte();
+            long h = in.readUnsignedByte();
+            return (h << 56) | (g << 48) | (f << 40) | (e << 32) |
+                   (d << 24) | (c << 16) | (b << 8) | a;
+        }
+
         private String readString() throws IOException {
-            int size = in.readUnsignedShort();
+            int size = readUnsignedShort();
             byte[] value = new byte[size];
             in.readFully(value);
             return new String(value, StandardCharsets.UTF_8);
