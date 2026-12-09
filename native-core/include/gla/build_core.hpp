@@ -36,6 +36,8 @@ struct MapArtConfig {
     std::uint8_t transparent_below{16};
 };
 
+BlockPos rotate_offset(int x, int z, int quarter_turns);
+
 struct MapArtPlan {
     std::vector<Placement> placements;
     std::map<std::string, int> material_counts;
