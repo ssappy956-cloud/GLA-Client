@@ -1,6 +1,6 @@
 diff --git a/include/pl/runtime/LocalPlayer.hpp b/include/pl/runtime/LocalPlayer.hpp
 new file mode 100644
-index 0000000..1111111
+index 0000000..1007bb1
 --- /dev/null
 +++ b/include/pl/runtime/LocalPlayer.hpp
 @@ -0,0 +1,25 @@
@@ -30,10 +30,10 @@ index 0000000..1111111
 +
 +} // namespace pl::runtime
 diff --git a/src/pl/runtime/GameLocalPlayer.h b/src/pl/runtime/GameLocalPlayer.h
-index 1111111..2222222 100644
+index 77cf3d4..a3f5cb6 100644
 --- a/src/pl/runtime/GameLocalPlayer.h
 +++ b/src/pl/runtime/GameLocalPlayer.h
-@@ -1,5 +1,9 @@
+@@ -1,7 +1,11 @@
  #pragma once
  
 +#include "pl/Export.hpp"
@@ -43,12 +43,30 @@ index 1111111..2222222 100644
 +// GLA Client modification: export the existing read-only local-player snapshot API to native modules.
 +
  /**
-@@ -33,1 +37,1 @@
+  * @file GameLocalPlayer.h
+  * @brief Local-player position/rotation feed for the in-world Voice nametag icons.
+@@ -30,7 +34,7 @@ namespace pl::runtime {
+ void InitLocalPlayerSource();
+ 
+ /** True once a live local player has been seen this session. */
 -bool IsLocalPlayerAvailable();
 +PL_EXPORT bool IsLocalPlayerAvailable();
-@@ -57,1 +61,1 @@
+ 
+ /**
+  * @brief True when the local-player slot resolved and its detour installed.
+@@ -54,13 +58,13 @@ std::uintptr_t LocalPlayerHookTarget();
+  * @param out Receives x, y, z on success; left untouched otherwise.
+  * @return true when a live position was read.
+  */
 -bool ReadLocalPlayerPosition(float out[3]);
 +PL_EXPORT bool ReadLocalPlayerPosition(float out[3]);
-@@ -64,1 +68,1 @@
+ 
+ /**
+  * @brief Reads the local player's view rotation in degrees.
+  * @param out Receives yaw, pitch on success; left untouched otherwise.
+  * @return true when a live rotation was read.
+  */
 -bool ReadLocalPlayerRotation(float out[2]);
 +PL_EXPORT bool ReadLocalPlayerRotation(float out[2]);
+ 
+ } // namespace pl::runtime
