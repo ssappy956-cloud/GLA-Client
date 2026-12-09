@@ -1,15 +1,43 @@
-# GLA Client — Standalone Android Alpha
+# GLA Client — Android ARM64 Alpha
 
-This repository builds an installable Android application with the GLA green/black interface and an offline AutoMapArt planner.
+Aplicativo Android independente com núcleo C++ ARM64 e ferramentas locais de planejamento de construção.
 
-In this alpha:
-- Runs as an independent Android app, not a LeviLauncher/Preloader package.
-- Imports an image through Android's document picker.
-- Resizes it to 1x1, 2x2, or 3x5 map grids (128x128 pixels per map).
-- Converts pixels to the current approximate 41-block palette.
-- Exports a block-by-block CSV and a materials CSV into Downloads/GLA Client.
+## O que funciona nesta alpha
 
-Not implemented yet:
-This alpha does not inject into, replace, or control Minecraft. AutoBuild placement and live PvP/ESP data require a separate validated in-game runtime bridge. The UNIVERSAL scripting API is a behavior reference, not a library that can be linked directly into a standalone APK. Gayto is being treated as a reference for feature behavior and interface, not as source code. No game-protection patching or anti-cheat bypass is included.
+### AutoMapArt — planejador local
+- Importa imagem pela seleção de arquivos do Android.
+- Dimensiona em grades de 1×1, 2×2 ou 3×5 mapas (128 pixels por mapa).
+- Converte pixels opacos para uma paleta aproximada de blocos.
+- Ignora pixels transparentes.
+- Permite definir a coordenada exata do primeiro bloco (X/Y/Z) e girar a arte em passos de 90°.
+- Exporta um CSV com as coordenadas e outro com a quantidade de materiais em `Downloads/GLA Client`.
 
-GitHub Actions builds a debug APK on pushes to main and uploads the GLA-Client-Android-APK artifact. A successful APK build does not by itself prove in-game integration.
+### AutoBuild — importador Sponge
+- Importa schematics Sponge v2/v3 em NBT gzip, zlib ou sem compressão.
+- Lê dimensões, paleta e BlockData.
+- Ignora blocos de ar, preserva a posição relativa e as propriedades presentes no identificador do bloco.
+- Permite origem exata e rotação.
+- Exporta um CSV de colocação e um CSV de materiais em `Downloads/GLA Client`.
+- Impõe limites de tamanho para proteger a memória do telefone.
+
+### Núcleo nativo
+- O C++ é compilado para Android ARM64 como `libgla_build_core.so`.
+- O Java carrega a biblioteca via JNI e utiliza a transformação de coordenadas nativa.
+- Os testes C++ de host cobrem origem sem deslocamento, rotação, transparência, quantidade de stack e escala de schematic.
+
+### Abertura do Minecraft
+- O botão de abertura inicia o pacote oficial instalado `com.mojang.minecraftpe`, quando encontrado.
+
+## Limites importantes — ainda não é um cliente in-game completo
+
+Esta versão **não** lê o inventário real do Minecraft, não observa entidades, não envia colocações de blocos e não injeta módulos dentro do processo do jogo. Portanto, AutoBuild ainda gera um plano; AutoMapArt ainda gera um plano. ESP, KillAura, AutoTotem, MobAura, Xray, Freecam e Night Vision ainda não estão implementados em jogo.
+
+O núcleo C++ e o importador são peças reais reutilizáveis para a integração futura, mas não substituem uma ponte documentada e funcional com o runtime Minecraft Bedrock. O UNIVERSAL documenta scripts para o próprio runtime UNIVERSAL; sua documentação não fornece, por si só, o runtime para incorporar em outro APK. Os arquivos extraídos do Gayto que temos disponíveis são binários compilados, não o código-fonte dos módulos.
+
+Não se distribui uma cópia modificada do Minecraft. A aplicação abre a instalação do jogo que o usuário já possui. Não há patch de proteção do jogo, bypass de anti-cheat ou alteração de memória protegida.
+
+## Build
+
+GitHub Actions compila um APK debug ARM64 e executa os testes C++ no runner. Um build concluído valida a compilação, não a conexão in-game.
+
+- Projeto: https://github.com/ssappy956-cloud/GLA-Client
