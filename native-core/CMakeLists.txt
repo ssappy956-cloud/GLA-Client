@@ -1,7 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
-project(gla_native_build_core LANGUAGES CXX)
+project(gla_build_core LANGUAGES CXX)
 
-add_library(gla_build_core STATIC src/build_core.cpp)
+if(ANDROID)
+    add_library(gla_build_core SHARED src/build_core.cpp src/jni_bridge.cpp)
+else()
+    add_library(gla_build_core STATIC src/build_core.cpp)
+endif()
+
 target_include_directories(gla_build_core PUBLIC include)
 target_compile_features(gla_build_core PUBLIC cxx_std_17)
 
@@ -12,7 +17,7 @@ else()
 endif()
 
 option(GLA_BUILD_TESTS "Build the native core unit tests" ON)
-if(GLA_BUILD_TESTS)
+if(GLA_BUILD_TESTS AND NOT ANDROID)
     enable_testing()
     add_executable(gla_build_core_tests tests/build_core_tests.cpp)
     target_link_libraries(gla_build_core_tests PRIVATE gla_build_core)
