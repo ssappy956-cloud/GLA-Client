@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
         TextView title=label("GLA CLIENT",34,Color.WHITE,true);
         title.setPadding(0,dp(8),0,0);
         page.addView(title);
-        page.addView(label("ANDROID  •  ALPHA 0.1.0",12,0xFF8EA596,true));
+        page.addView(label("ANDROID  •  ALPHA 0.2.0-alpha03",12,0xFF8EA596,true));
 
         LinearLayout status=card();
         add(status,"STATUS DO PROJETO",11,GREEN,true);
