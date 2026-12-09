@@ -21,26 +21,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
+      - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 cmake;3.22.1 ndk;27.2.12479018'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Install Android platform
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-
-      - name: Build debug APK
+      - name: Build debug APK with ARM64 native core
         run: gradle --no-daemon :app:assembleDebug
+
+      - name: Run native host tests
+        run: |
+          cmake -S native-core -B native-core/build -DGLA_BUILD_TESTS=ON
+          cmake --build native-core/build --parallel 2
+          ctest --test-dir native-core/build --output-on-failure
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: GLA-Client-Android-APK
+          name: GLA-Client-Android-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
