@@ -34,9 +34,10 @@ public final class SchematicImporter {
         public final int y;
         public final int z;
         public final String id;
+        public final String stateData;
 
-        Block(int x, int y, int z, String id) {
-            this.x = x; this.y = y; this.z = z; this.id = id;
+        Block(int x, int y, int z, String id, String stateData) {
+            this.x = x; this.y = y; this.z = z; this.id = id; this.stateData = stateData;
         }
     }
 
@@ -124,7 +125,7 @@ public final class SchematicImporter {
                 int x = i % width;
                 int z = (i / width) % length;
                 int y = i / (width * length);
-                addBlock(blocks, materials, x, y, z, id);
+                addBlock(blocks, materials, x, y, z, id, states.get(paletteIndex));
             }
         }
         return new Schematic(width, height, length, blocks, materials, "Sponge .schem v2/v3");
@@ -166,13 +167,16 @@ public final class SchematicImporter {
         if (!(blockPaletteValue instanceof List)) throw new IOException("block_palette ausente.");
         List<?> blockPalette = (List<?>) blockPaletteValue;
         List<String> identifiers = new ArrayList<>(blockPalette.size());
+        List<String> states = new ArrayList<>(blockPalette.size());
         for (Object entry : blockPalette) {
             if (!(entry instanceof Map)) throw new IOException("Entrada inválida em block_palette.");
-            Object name = castMap(entry).get("name");
+            Map<String, Object> blockEntry = castMap(entry);
+            Object name = blockEntry.get("name");
             if (!(name instanceof String) || ((String) name).isEmpty()) {
                 throw new IOException("Uma entrada da block_palette não tem name.");
             }
             identifiers.add((String) name);
+            states.add(serializeStates(blockEntry.get("states")));
         }
 
         Object blockIndicesValue = structure.get("block_indices");
@@ -204,9 +208,38 @@ public final class SchematicImporter {
 
     private static void addBlock(List<Block> blocks, Map<String, Integer> materials,
                                  int x, int y, int z, String id) {
-        blocks.add(new Block(x, y, z, id));
+        addBlock(blocks, materials, x, y, z, id, "");
+    }
+
+    private static void addBlock(List<Block> blocks, Map<String, Integer> materials,
+                                 int x, int y, int z, String id, String stateData) {
+        blocks.add(new Block(x, y, z, id, stateData));
         Integer previous = materials.get(id);
         materials.put(id, previous == null ? 1 : previous + 1);
+    }
+
+    private static String serializeStates(Object value) {
+        if (!(value instanceof Map)) return "";
+        Map<String, Object> states = castMap(value);
+        if (states.isEmpty()) return "";
+        Map<String, Object> ordered = new TreeMap<>(states);
+        StringBuilder result = new StringBuilder("{");
+        boolean first = true;
+        for (Map.Entry<String, Object> entry : ordered.entrySet()) {
+            if (!first) result.append(", ");
+            first = false;
+            result.append(entry.getKey()).append('=');
+            Object state = entry.getValue();
+            if (state instanceof String) {
+                String text = ((String) state).replace("\\\\", "\\\\\\\\").replace("\\\"", "\\\\\"");
+                result.append('"').append(text).append('"');
+            } else if (state instanceof Byte) {
+                result.append(state.toString()).append('b');
+            } else {
+                result.append(String.valueOf(state));
+            }
+        }
+        return result.append('}').toString();
     }
 
     private static int[] firstIndexLayer(Object value) throws IOException {
