@@ -1,0 +1,8 @@
+{
+  "type": "preload-native",
+  "name": "GLA Client Native",
+  "author": "GLA Project",
+  "version": "0.1.0-dev",
+  "entry": "libgla_client_mod.so",
+  "minecraft_versions": []
+}

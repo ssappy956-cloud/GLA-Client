@@ -1,0 +1,64 @@
+name: Build GLA native module
+
+on:
+  push:
+    branches:
+      - integration/sweetloader-native-client
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-native-module:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout GLA and pinned host dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'cmake;3.22.1 ndk;27.2.12479018'
+
+      - name: Run portable GLA core tests
+        run: |
+          cmake -S native-core -B native-core/build -DGLA_BUILD_TESTS=ON
+          cmake --build native-core/build --parallel 2
+          ctest --test-dir native-core/build --output-on-failure
+
+      - name: Configure native GLA module
+        run: |
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
+          cmake -S gla-native-mod -B gla-native-mod/build/android-arm64 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSWEETLOADER_ANDROID_ROOT="$GITHUB_WORKSPACE/host/caramelclient/app/src/main/cpp/sweetloader"
+
+      - name: Build native GLA module
+        run: |
+          cmake --build gla-native-mod/build/android-arm64 --target gla_client_mod --parallel 2
+          test -f gla-native-mod/build/android-arm64/out/arm64-v8a/libgla_client_mod.so
+
+      - name: Assemble importable native module folder
+        run: |
+          DIST="$GITHUB_WORKSPACE/gla-native-mod/dist/arm64-v8a"
+          mkdir -p "$DIST/gla-client"
+          cp gla-native-mod/manifest.json "$DIST/gla-client/manifest.json"
+          cp gla-native-mod/build/android-arm64/out/arm64-v8a/libgla_client_mod.so "$DIST/gla-client/libgla_client_mod.so"
+          printf '%s\n' "GLA native module dev build. Requires a compatible CaramelClient/SweetLoader host." > "$DIST/gla-client/BUILD-NOTE.txt"
+          (cd "$DIST" && zip -r gla-client-native-module.zip gla-client)
+
+      - name: Upload native module artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLA-Native-Module-ARM64
+          path: gla-native-mod/dist/arm64-v8a
+          if-no-files-found: error
+          retention-days: 14

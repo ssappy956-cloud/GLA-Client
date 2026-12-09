@@ -1,0 +1,3 @@
+[submodule "host/caramelclient"]
+	path = host/caramelclient
+	url = https://github.com/ChimeraAnt-DEV/CaramelClient.git
