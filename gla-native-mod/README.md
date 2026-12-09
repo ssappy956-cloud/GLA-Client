@@ -1,72 +1,35 @@
-# GLA native module
+# GLA Client — integrated Android host
 
-This is the first in-game integration slice for GLA. It is a real native
-SweetLoader module, not another standalone Android planner APK.
+This branch is building the GLA-branded Android application with its native
+GLA module bundled inside the APK. On game launch, the selected Bedrock
+profile receives the module automatically; the player does not need to
+install a separate CaramelClient app and then import the GLA module manually.
 
-## What this slice does
+The application host is derived from the public CaramelClient/SweetLoader
+projects and retains their Apache-2.0 license notices. It does not include or
+redistribute the Minecraft game binary. The user must import their own
+separately supplied, licensed Minecraft Bedrock APK/XAPK. A Play Store
+installation by itself cannot be imported by this host.
 
-- Builds `libgla_client_mod.so` for Android `arm64-v8a`.
-- Links the existing GLA C++ planning core into the native module.
-- Registers a GLA status item with the host's in-game Mod Menu.
-- Draws a green/black GLA HUD while the module is enabled.
-- Reads the host's fresh local-player position snapshot through a small
-  read-only SweetLoader SDK export.
-- Runs a startup smoke test against GLA's existing feet-coordinate conversion.
+## What is currently implemented
 
-## What it does not claim
+- GLA's native arm64-v8a module is compiled against SweetLoader.
+- The module is bundled in the Android app assets and installed into each
+  selected Bedrock profile's native-mod directory before mod discovery.
+- The module appears as **GLA Client Status** in the in-game Mod Menu.
+- The module displays the existing read-only local-player position snapshot,
+  when that feed is available on the selected game build.
+- The existing AutoMapArt planning core is linked into the module.
 
-This slice reads only the local player's position. It does not read the live
-world's block palette, hotbar, inventory, chests or entities. It does not
-place or break blocks. The HUD explicitly reports the missing inventory/block
-feed and that automatic placement is disabled. No Minecraft offsets are
-guessed by the GLA module and no server-side result is claimed.
+## Still not implemented
 
-The existing image-to-block planner remains in `../native-core`; this module
-links that source into the game-process library. The Java
-`.mcstructure`/`.schem` importer remains in the original Android planner app
-until its UI and parser are ported into the host application.
+- Live block palette/world reads, hotbar and inventory reads, and chest reads.
+- In-world automatic AutoMapArt placement.
+- In-world AutoBuild placement from .mcstructure / .schem.
+- The remaining PvP/visual modules.
+- Physical-device validation on the Infinix HOT 60 Pro / Android 16.
 
-## Build
-
-The CaramelClient host and its nested SweetLoader dependency are pinned as
-Git submodules. The build applies the small patch in
-`../patches/sweetloader/0001-export-local-player-api.patch` to expose the
-existing read-only local-player snapshot functions as a public SDK API.
-
-From the repository root:
-
-```sh
-git submodule update --init --recursive
-git -C host/caramelclient/app/src/main/cpp/sweetloader apply \
-  patches/sweetloader/0001-export-local-player-api.patch
-cmake -S gla-native-mod -B gla-native-mod/build/android-arm64 \
-  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=arm64-v8a \
-  -DANDROID_PLATFORM=android-28 \
-  -DSWEETLOADER_ANDROID_ROOT="$PWD/host/caramelclient/app/src/main/cpp/sweetloader"
-cmake --build gla-native-mod/build/android-arm64 --target gla_client_mod
-```
-
-The output library is written to
-`gla-native-mod/build/android-arm64/out/arm64-v8a/libgla_client_mod.so`.
-The importable development package is `GLA-Client-Native.zip`.
-
-## First on-device test
-
-See [INSTALL.md](INSTALL.md). The first device test proves that the module
-loads, appears in the in-game menu, and can read a fresh local-player
-coordinate snapshot. It does **not** prove AutoMapArt block placement.
-
-## Next integration gates
-
-1. Load this module in a supported Bedrock host and verify the local-player
-   coordinates on the physical Infinix Android 16 device.
-2. Port the image picker and planner controls into the GLA host application.
-3. Add a version-matched, documented block/inventory adapter before enabling
-   construction.
-4. Validate placement in a local test world before considering a multiplayer
-   environment.
-
-The host project is an integration base, not the finished GLA branding. The
-long-term package remains a GLA-branded Android client using the player's own
-licensed Minecraft APK.
+A successful GitHub build proves compilation and packaging only. It does not
+prove the host will launch the user's exact Bedrock APK on Android 16, or that
+the local-player feed resolves on that game build. The HUD must show live
+coordinates in a real world before that part is considered device-verified.

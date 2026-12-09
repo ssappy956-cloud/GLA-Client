@@ -1,4 +1,4 @@
-name: Build GLA native module
+name: Build GLA Client Android ARM64
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  build-native-module:
+  build-gla-client:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout GLA and pinned host dependencies
@@ -24,10 +24,15 @@ jobs:
           git -C host/caramelclient/app/src/main/cpp/sweetloader apply \
             "$GITHUB_WORKSPACE/patches/sweetloader/0001-export-local-player-api.patch"
 
-      - name: Set up Android SDK and NDK
+      - name: Apply GLA host branding and bundled-module patch
+        run: |
+          git -C host/caramelclient apply \
+            "$GITHUB_WORKSPACE/patches/caramelclient/0002-gla-brand-and-bundle-native-module.patch"
+
+      - name: Set up Android SDK and NDK for the GLA native module
         uses: android-actions/setup-android@v3
         with:
-          packages: 'cmake;3.22.1 ndk;27.2.12479018'
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0 cmake;3.22.1 ndk;27.2.12479018'
 
       - name: Run portable GLA core tests
         run: |
@@ -57,25 +62,56 @@ jobs:
           "$NM" -D -C --defined-only "$SWEETLOADER" | grep -F "pl::runtime::ReadLocalPlayerPosition"
           "$NM" -D -C -u "$MODULE" | grep -F "pl::runtime::ReadLocalPlayerPosition"
 
-      - name: Assemble importable native module package
+      - name: Bundle the GLA native module into the Android host
         run: |
-          DIST="$GITHUB_WORKSPACE/gla-native-mod/dist/arm64-v8a"
-          PACKAGE="$DIST/gla-client"
-          mkdir -p "$PACKAGE"
-          cp gla-native-mod/manifest.json "$PACKAGE/manifest.json"
-          cp gla-native-mod/build/android-arm64/out/arm64-v8a/libgla_client_mod.so "$PACKAGE/libgla_client_mod.so"
-          printf '%s\n' "GLA native module dev build. Requires a compatible CaramelClient/SweetLoader host. Not a standalone Minecraft APK." > "$PACKAGE/BUILD-NOTE.txt"
-          (cd "$PACKAGE" && zip -9 "$DIST/GLA-Client-Native.zip" manifest.json libgla_client_mod.so BUILD-NOTE.txt)
-          unzip -t "$DIST/GLA-Client-Native.zip"
-          test "$(unzip -Z1 "$DIST/GLA-Client-Native.zip" | grep -c '^libgla_client_mod\.so$')" -eq 1
-          test "$(unzip -Z1 "$DIST/GLA-Client-Native.zip" | grep -c '^manifest\.json$')" -eq 1
+          ASSETS="host/caramelclient/app/src/main/assets/gla-native"
+          mkdir -p "$ASSETS/gla-client-native" "$ASSETS/licenses"
+          cp gla-native-mod/manifest.json "$ASSETS/gla-client-native/manifest.json"
+          cp gla-native-mod/build/android-arm64/out/arm64-v8a/libgla_client_mod.so "$ASSETS/gla-client-native/libgla_client_mod.so"
+          cp host/caramelclient/LICENSE "$ASSETS/licenses/CaramelClient-APACHE-2.0.txt"
+          cp host/caramelclient/app/src/main/cpp/sweetloader/LICENSE "$ASSETS/licenses/SweetLoader-APACHE-2.0.txt"
+          test -s "$ASSETS/gla-client-native/libgla_client_mod.so"
+          test -s "$ASSETS/licenses/CaramelClient-APACHE-2.0.txt"
+          test -s "$ASSETS/licenses/SweetLoader-APACHE-2.0.txt"
 
-      - name: Upload importable package and expanded files
+      - name: Set up JDK 21 for the integrated Android application
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android NDK r28c and Rust for host build
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28c
+          link-to-sdk: true
+
+      - name: Install Rust Android target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-linux-android --toolchain stable
+          cargo --version
+
+      - name: Build the GLA-branded Android client APK
+        working-directory: host/caramelclient
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Verify final APK embeds the GLA module and third-party notices
+        run: |
+          APK="host/caramelclient/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -F "assets/gla-native/gla-client-native/libgla_client_mod.so"
+          unzip -l "$APK" | grep -F "assets/gla-native/licenses/CaramelClient-APACHE-2.0.txt"
+          unzip -l "$APK" | grep -F "assets/gla-native/licenses/SweetLoader-APACHE-2.0.txt"
+          mkdir -p gla-native-mod/dist
+          cp "$APK" "gla-native-mod/dist/GLA-Client-Android-ARM64-debug.apk"
+
+      - name: Upload the integrated GLA Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: GLA-Native-Module-ARM64
-          path: |
-            gla-native-mod/dist/arm64-v8a/GLA-Client-Native.zip
-            gla-native-mod/dist/arm64-v8a/gla-client/
+          name: GLA-Client-Android-ARM64-debug
+          path: gla-native-mod/dist/GLA-Client-Android-ARM64-debug.apk
           if-no-files-found: error
           retention-days: 14

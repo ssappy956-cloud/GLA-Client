@@ -1,0 +1,164 @@
+diff --git a/app/src/main/java/org/chimeramc/client/launcher/core/mods/ModManager.java b/app/src/main/java/org/chimeramc/client/launcher/core/mods/ModManager.java
+index 76af30d..1111111 100644
+--- a/app/src/main/java/org/chimeramc/client/launcher/core/mods/ModManager.java
++++ b/app/src/main/java/org/chimeramc/client/launcher/core/mods/ModManager.java
+@@ -4,6 +4,7 @@ import org.chimeramc.client.util.AppExecutors;
+ import org.chimeramc.client.util.AppLog;
+ 
++import android.content.Context;
+ import android.os.FileObserver;
+ import android.util.Log;
+@@ -28,6 +29,7 @@ import java.io.FileWriter;
+ import java.io.FileOutputStream;
+ import java.io.IOException;
++import java.io.InputStream;
+ import java.lang.reflect.Type;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+@@ -503,6 +505,63 @@ public class ModManager {
+         notifyModsChanged();
+     }
+ 
++    /**
++     * Installs the GLA native module bundled in this GLA-branded host APK.
++     *
++     * The selected Minecraft instance owns its mods directory. The module is
++     * copied there before native-mod discovery, then enabled by default only
++     * on first install. A player who deliberately disables it keeps that
++     * preference on subsequent launches.
++     */
++    public synchronized boolean installBundledGlaModule(Context context) {
++        if (context == null || modsDir == null) {
++            Log.e(TAG, "Cannot install bundled GLA module: no selected game profile");
++            return false;
++        }
++
++        final String moduleId = "gla-client-native";
++        final File moduleDir = new File(modsDir, moduleId);
++        if (!moduleDir.isDirectory() && !moduleDir.mkdirs()) {
++            Log.e(TAG, "Cannot create bundled GLA module directory: " + moduleDir);
++            return false;
++        }
++
++        try {
++            copyBundledGlaAsset(context, "gla-native/gla-client-native/manifest.json",
++                    new File(moduleDir, MANIFEST_FILE_NAME));
++            copyBundledGlaAsset(context, "gla-native/gla-client-native/libgla_client_mod.so",
++                    new File(moduleDir, "libgla_client_mod.so"));
++        } catch (IOException error) {
++            Log.e(TAG, "Cannot install bundled GLA native module", error);
++            return false;
++        }
++
++        boolean configChanged = false;
++        if (!enabledMap.containsKey(moduleId)) {
++            enabledMap.put(moduleId, true);
++            configChanged = true;
++        }
++        if (!modOrder.contains(moduleId)) {
++            modOrder.add(moduleId);
++            configChanged = true;
++        }
++        if (configChanged) {
++            saveConfig();
++        }
++
++        invalidateDescriptorCache();
++        notifyModsChanged();
++        return true;
++    }
++
++    private static void copyBundledGlaAsset(Context context, String assetPath,
++                                            File destination) throws IOException {
++        File parent = destination.getParentFile();
++        if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
++            throw new IOException("Cannot create GLA module asset directory");
++        }
++
++        File temporary = new File(parent, destination.getName() + ".tmp");
++        try (InputStream input = context.getAssets().open(assetPath);
++             FileOutputStream output = new FileOutputStream(temporary)) {
++            byte[] buffer = new byte[COPY_BUFFER_SIZE];
++            int count;
++            while ((count = input.read(buffer)) != -1) {
++                output.write(buffer, 0, count);
++            }
++            output.getFD().sync();
++        }
++
++        if (destination.exists() && !destination.delete()) {
++            temporary.delete();
++            throw new IOException("Cannot replace bundled GLA module file: " + destination);
++        }
++        if (!temporary.renameTo(destination)) {
++            temporary.delete();
++            throw new IOException("Cannot finalize bundled GLA module file: " + destination);
++        }
++    }
++
+     public GameVersion getCurrentVersion() {
+         return currentVersion;
+     }
+diff --git a/app/src/main/java/org/chimeramc/client/launcher/core/minecraft/MinecraftRuntimePreparer.kt b/app/src/main/java/org/chimeramc/client/launcher/core/minecraft/MinecraftRuntimePreparer.kt
+index d1370b3..1111111 100644
+--- a/app/src/main/java/org/chimeramc/client/launcher/core/minecraft/MinecraftRuntimePreparer.kt
++++ b/app/src/main/java/org/chimeramc/client/launcher/core/minecraft/MinecraftRuntimePreparer.kt
+@@ -109,6 +109,9 @@ object MinecraftRuntimePreparer {
+         fileListener.onProgress(34,"Checking mods")
+         val modManager = ModManager.getInstance()
+         modManager.setCurrentVersion(version)
++        if (!modManager.installBundledGlaModule(context)) {
++            fileListener.onLog("Bundled GLA module could not be installed; continuing without it")
++        }
+         trace.mark("ModManager state prepared")
+ 
+         fileListener.onProgress(40,"Preparing game loader")
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 4535153..1111111 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,5 +1,5 @@
+ <resources>
+     <!-- Common -->
+-    <string name="app_name" translatable="false">CaramelClient</string>
++    <string name="app_name" translatable="false">GLA Client</string>
+@@ -48,9 +48,9 @@
+-    <string name="copyright">©2024–2026 CaramelClient. Licensed under the Apache License 2.0.</string>
++    <string name="copyright">GLA Client includes CaramelClient and SweetLoader components, licensed under Apache-2.0. Third-party notices are bundled with the app.</string>
+@@ -50,7 +50,7 @@
+-    <string name="about_footer_github" translatable="false">GitHub: https://github.com/ChimeraAnt-DEV/CaramelClient</string>
++    <string name="about_footer_github" translatable="false">GLA Client: https://github.com/ssappy956-cloud/GLA-Client</string>
+@@ -54,8 +54,8 @@
+-    <string name="home_app_title" translatable="false">CaramelClient</string>
+-    <string name="home_subtitle">Minecraft: Bedrock Edition launcher</string>
++    <string name="home_app_title" translatable="false">GLA CLIENT</string>
++    <string name="home_subtitle">Minecraft Bedrock • Native GLA modules</string>
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 20f4413..1111111 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -49,7 +49,7 @@
+     <application
+         android:name="org.chimeramc.client.core.minecraft.LauncherApplication"
+-        android:icon="@mipmap/ic_launcher"
++        android:icon="@drawable/gla_launcher_icon"
+         android:label="@string/app_name"
+         android:theme="@style/Base.Theme.FullScreen"
+diff --git a/app/src/main/res/drawable/gla_launcher_icon.xml b/app/src/main/res/drawable/gla_launcher_icon.xml
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/app/src/main/res/drawable/gla_launcher_icon.xml
+@@ -0,0 +1,15 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="48dp"
++    android:height="48dp"
++    android:viewportWidth="48"
++    android:viewportHeight="48">
++    <path
++        android:fillColor="#050907"
++        android:pathData="M0,0h48v48h-48z" />
++    <path
++        android:fillColor="#39FF14"
++        android:pathData="M27,3L9,27h13l-2,18L40,18H27l4,-15z" />
++</vector>
