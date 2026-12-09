@@ -58,12 +58,12 @@ public class SchematicImporterTest {
         writeIntTag(out, "minecraft:stone", 1);
         out.writeByte(0);
 
-        // Two VarInts in X-fastest order: stone, then air.
+        // Two VarInts in X-fastest order: air, then stone.
         out.writeByte(7);
         writeString(out, "BlockData");
         out.writeInt(2);
-        out.writeByte(1);
         out.writeByte(0);
+        out.writeByte(1);
 
         out.writeByte(0); // End root compound.
         out.flush();
