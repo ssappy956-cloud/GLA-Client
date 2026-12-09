@@ -30,6 +30,7 @@ public class SchematicImporterTest {
         assertEquals(1, parsed.length);
         assertEquals(1, parsed.blocks.size());
         assertEquals("minecraft:stone", parsed.blocks.get(0).id);
+        assertEquals("{minecraft:cardinal_direction=\\\"north\\\"}", parsed.blocks.get(0).stateData);
         assertEquals(1, parsed.blocks.get(0).x);
         assertEquals(Integer.valueOf(1), parsed.materials.get("minecraft:stone"));
         assertTrue(!parsed.materials.containsKey("minecraft:air"));
@@ -138,8 +139,8 @@ public class SchematicImporterTest {
         writeLittleString(out, "block_palette");
         out.writeByte(10);
         writeLittleInt(out, 2);
-        writeBedrockPaletteBlock(out, "minecraft:air");
-        writeBedrockPaletteBlock(out, "minecraft:stone");
+        writeBedrockPaletteBlock(out, "minecraft:air", false);
+        writeBedrockPaletteBlock(out, "minecraft:stone", true);
         out.writeByte(10);
         writeLittleString(out, "block_position_data");
         out.writeByte(0);
@@ -148,12 +149,17 @@ public class SchematicImporterTest {
         out.writeByte(0); // end structure
     }
 
-    private static void writeBedrockPaletteBlock(DataOutputStream out, String name) throws IOException {
+    private static void writeBedrockPaletteBlock(DataOutputStream out, String name, boolean withState) throws IOException {
         out.writeByte(8);
         writeLittleString(out, "name");
         writeLittleString(out, name);
         out.writeByte(10);
         writeLittleString(out, "states");
+        if (withState) {
+            out.writeByte(8);
+            writeLittleString(out, "minecraft:cardinal_direction");
+            writeLittleString(out, "north");
+        }
         out.writeByte(0);
         out.writeByte(3);
         writeLittleString(out, "version");
