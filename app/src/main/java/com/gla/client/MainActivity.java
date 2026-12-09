@@ -101,7 +101,11 @@ public class MainActivity extends Activity {
         LinearLayout status=card();
         add(status,"STATUS DO PROJETO",11,GREEN,true);
         add(status,"Aplicativo Android independente",18,Color.WHITE,true);
-        add(status,"Esta versão não depende do LeviLauncher. A ponte com o motor do Minecraft ainda está pendente.",13,0xFFB4C2B8,false);
+        add(status,"Motor de planejamento: "+NativeCore.status(),13,NativeCore.isAvailable()?GREEN:0xFFFFB86B,true);
+        add(status,"O núcleo ARM64 está dentro do APK. A conexão com o mundo do Minecraft ainda não está implementada.",13,0xFFB4C2B8,false);
+        Button launchMinecraft=button("ABRIR MINECRAFT");
+        launchMinecraft.setOnClickListener(v->launchMinecraft());
+        status.addView(launchMinecraft,lp(10,0));
         page.addView(status,lp(0,18));
 
         LinearLayout map=card();
@@ -257,13 +261,8 @@ public class MainActivity extends Activity {
                     out.write("world_x,world_y,world_z,local_x,local_z,map_x,map_z,block_id\n");
                     for(int z=0;z<h;z++)for(int x=0;x<w;x++){
                         int ix=indexes[z*w+x];if(ix<0)continue;
-                        int rx,rz;
-                        switch(rotation){
-                            case 1:rx=z;rz=-x;break;
-                            case 2:rx=-x;rz=-z;break;
-                            case 3:rx=-z;rz=x;break;
-                            default:rx=x;rz=z;break;
-                        }
+                        int[] rotated=NativeCore.rotateOffset(x,z,rotation);
+                        int rx=rotated[0],rz=rotated[1];
                         out.write((ox+rx)+","+oy+","+(oz+rz)+","+x+","+z+","+(x/128)+","+(z/128)+","+PALETTE[ix].id+"\n");
                     }
                 });
@@ -324,13 +323,8 @@ public class MainActivity extends Activity {
                 saveCsv(plan,out->{
                     out.write("world_x,world_y,world_z,local_x,local_y,local_z,block_id\n");
                     for(SchematicImporter.Block block:schematic.blocks){
-                        int rx,rz;
-                        switch(rotation){
-                            case 1:rx=block.z;rz=-block.x;break;
-                            case 2:rx=-block.x;rz=-block.z;break;
-                            case 3:rx=-block.z;rz=block.x;break;
-                            default:rx=block.x;rz=block.z;break;
-                        }
+                        int[] rotated=NativeCore.rotateOffset(block.x,block.z,rotation);
+                        int rx=rotated[0],rz=rotated[1];
                         out.write((ox+rx)+","+(oy+block.y)+","+(oz+rz)+","+block.x+","+block.y+","+block.z+","+csvCell(block.id)+"\n");
                     }
                 });
@@ -388,6 +382,21 @@ public class MainActivity extends Activity {
     private LinearLayout.LayoutParams weightedParams() {
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(48),1f);
         params.setMargins(0,0,dp(6),0);return params;
+    }
+
+    private void launchMinecraft() {
+        Intent launch=getPackageManager().getLaunchIntentForPackage("com.mojang.minecraftpe");
+        if(launch==null) {
+            Toast.makeText(this,"Minecraft Bedrock não foi encontrado neste aparelho.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(launch);
+            Toast.makeText(this,"Minecraft aberto. A integração dos módulos GLA com o mundo ainda está pendente.",Toast.LENGTH_LONG).show();
+        } catch(Exception e) {
+            Toast.makeText(this,"Não foi possível abrir Minecraft: "+e.getMessage(),Toast.LENGTH_LONG).show();
+        }
     }
 
     private Bitmap decode(Uri uri)throws IOException{
