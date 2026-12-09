@@ -15,8 +15,13 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.view.Gravity;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Spinner;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -29,9 +34,11 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final int PICK_IMAGE = 4101;
+    private static final int PICK_SCHEMATIC = 4102;
     private static final int GREEN = Color.rgb(57,255,20);
     private static final int BG = Color.rgb(5,9,7);
     private static final Palette[] PALETTE = {
@@ -62,6 +69,13 @@ public class MainActivity extends Activity {
     private TextView imageStatus, outputStatus, sizeStatus;
     private int mapsX=1, mapsZ=1;
     private Button generateButton;
+    private EditText mapOriginXField, mapOriginYField, mapOriginZField;
+    private Spinner mapRotationSpinner;
+    private Uri selectedSchematic;
+    private TextView schematicLabel, buildResultLabel;
+    private Button buildPlanButton;
+    private EditText buildOriginXField, buildOriginYField, buildOriginZField;
+    private Spinner buildRotationSpinner;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -104,6 +118,19 @@ public class MainActivity extends Activity {
         map.addView(size,lp(10,6));
         sizeStatus=label("128 × 128 blocos",12,0xFF9BAFA2,false);
         map.addView(sizeStatus);
+        add(map,"ORIGEM DO PRIMEIRO BLOCO (X / Y / Z)",11,GREEN,true);
+        LinearLayout mapOriginRow=new LinearLayout(this);
+        mapOriginRow.setOrientation(LinearLayout.HORIZONTAL);
+        mapOriginXField=coordinateField("X","0");
+        mapOriginYField=coordinateField("Y","0");
+        mapOriginZField=coordinateField("Z","0");
+        mapOriginRow.addView(mapOriginXField,weightedParams());
+        mapOriginRow.addView(mapOriginYField,weightedParams());
+        mapOriginRow.addView(mapOriginZField,weightedParams());
+        map.addView(mapOriginRow,lp(4,8));
+        add(map,"ROTAÇÃO DA ARTE",11,GREEN,true);
+        mapRotationSpinner=rotationPicker();
+        map.addView(mapRotationSpinner,lp(2,8));
         generateButton=button("GERAR PLANO AUTOMAPART");
         generateButton.setOnClickListener(v->generatePlan());
         map.addView(generateButton,lp(12,6));
@@ -114,8 +141,31 @@ public class MainActivity extends Activity {
         LinearLayout build=card();
         add(build,"02  /  AUTOBUILD",12,GREEN,true);
         add(build,"Construtor automático",21,Color.WHITE,true);
-        add(build,"A lógica será baseada nas mecânicas documentadas do UNIVERSAL. Ainda não há ligação ao mundo do jogo nesta alpha.",13,0xFFB4C2B8,false);
-        badge(build,"PONTE DO MOTOR PENDENTE");
+        add(build,"Importe uma estrutura Sponge .schem (v2/v3) e gere o plano de blocos e a lista de materiais. A origem escolhida será usada sem deslocamento escondido. Esta versão ainda não coloca blocos dentro do jogo.",13,0xFFB4C2B8,false);
+        Button chooseSchematic=button("IMPORTAR ESTRUTURA .SCHEM");
+        chooseSchematic.setOnClickListener(v->chooseSchematic());
+        build.addView(chooseSchematic,lp(12,6));
+        schematicLabel=label("Nenhuma estrutura selecionada",12,0xFF9BAFA2,false);
+        build.addView(schematicLabel);
+        add(build,"ORIGEM DO PRIMEIRO BLOCO (X / Y / Z)",11,GREEN,true);
+        LinearLayout buildOriginRow=new LinearLayout(this);
+        buildOriginRow.setOrientation(LinearLayout.HORIZONTAL);
+        buildOriginXField=coordinateField("X","0");
+        buildOriginYField=coordinateField("Y","0");
+        buildOriginZField=coordinateField("Z","0");
+        buildOriginRow.addView(buildOriginXField,weightedParams());
+        buildOriginRow.addView(buildOriginYField,weightedParams());
+        buildOriginRow.addView(buildOriginZField,weightedParams());
+        build.addView(buildOriginRow,lp(4,8));
+        add(build,"ROTAÇÃO DA ESTRUTURA",11,GREEN,true);
+        buildRotationSpinner=rotationPicker();
+        build.addView(buildRotationSpinner,lp(2,8));
+        buildPlanButton=button("GERAR PLANO AUTOBUILD");
+        buildPlanButton.setOnClickListener(v->generateBuildPlan());
+        build.addView(buildPlanButton,lp(8,6));
+        buildResultLabel=label("O plano e a lista de materiais serão salvos em Downloads/GLA Client.",12,0xFFB4C2B8,false);
+        build.addView(buildResultLabel);
+        badge(build,"INTEGRAÇÃO COM O MUNDO DO JOGO AINDA PENDENTE");
         page.addView(build,lp(0,18));
 
         LinearLayout pvp=card();
@@ -142,12 +192,18 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode==PICK_IMAGE&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null) {
-            imageUri=data.getData();
-            try { getContentResolver().takePersistableUriPermission(imageUri,Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-            catch(SecurityException ignored) { }
-            imageStatus.setText("Imagem selecionada: "+imageUri.getLastPathSegment());
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri chosen=data.getData();
+        try { getContentResolver().takePersistableUriPermission(chosen,Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch(SecurityException ignored) { }
+        if(requestCode==PICK_IMAGE) {
+            imageUri=chosen;
+            imageStatus.setText("Imagem selecionada: "+displayName(chosen));
             outputStatus.setText("Pronto para gerar o plano.");
+        } else if(requestCode==PICK_SCHEMATIC) {
+            selectedSchematic=chosen;
+            schematicLabel.setText("Estrutura selecionada: "+displayName(chosen));
+            buildResultLabel.setText("Pronto para importar a estrutura.");
         }
     }
 
@@ -163,6 +219,16 @@ public class MainActivity extends Activity {
 
     private void generatePlan() {
         if(imageUri==null){chooseImage();return;}
+        final int ox,oy,oz,rotation;
+        try {
+            ox=Integer.parseInt(mapOriginXField.getText().toString().trim());
+            oy=Integer.parseInt(mapOriginYField.getText().toString().trim());
+            oz=Integer.parseInt(mapOriginZField.getText().toString().trim());
+            rotation=mapRotationSpinner.getSelectedItemPosition();
+        } catch(NumberFormatException e) {
+            outputStatus.setText("Coordenadas inválidas. Use números inteiros para X, Y e Z.");
+            return;
+        }
         generateButton.setEnabled(false);
         outputStatus.setText("Processando imagem...");
         final Uri source=imageUri;
@@ -176,8 +242,10 @@ public class MainActivity extends Activity {
                 if(bmp!=original)original.recycle();
                 int[] indexes=new int[w*h];
                 long[] counts=new long[PALETTE.length];
+                int transparent=0;
                 for(int y=0;y<h;y++)for(int x=0;x<w;x++){
                     int c=bmp.getPixel(x,y);
+                    if(Color.alpha(c)<16){indexes[y*w+x]=-1;transparent++;continue;}
                     int ix=nearest(Color.red(c),Color.green(c),Color.blue(c));
                     indexes[y*w+x]=ix;counts[ix]++;
                 }
@@ -186,24 +254,140 @@ public class MainActivity extends Activity {
                 String plan="GLA-MapArt-Plan-"+stamp+".csv";
                 String materials="GLA-MapArt-Materials-"+stamp+".csv";
                 saveCsv(plan,out->{
-                    out.write("x,z,map_x,map_z,block_id\n");
-                    for(int z=0;z<h;z++)for(int x=0;x<w;x++)
-                        out.write(x+","+z+","+(x/128)+","+(z/128)+","+PALETTE[indexes[z*w+x]].id+"\n");
+                    out.write("world_x,world_y,world_z,local_x,local_z,map_x,map_z,block_id\n");
+                    for(int z=0;z<h;z++)for(int x=0;x<w;x++){
+                        int ix=indexes[z*w+x];if(ix<0)continue;
+                        int rx,rz;
+                        switch(rotation){
+                            case 1:rx=z;rz=-x;break;
+                            case 2:rx=-x;rz=-z;break;
+                            case 3:rx=-z;rz=x;break;
+                            default:rx=x;rz=z;break;
+                        }
+                        out.write((ox+rx)+","+oy+","+(oz+rz)+","+x+","+z+","+(x/128)+","+(z/128)+","+PALETTE[ix].id+"\n");
+                    }
                 });
                 saveCsv(materials,out->{
                     out.write("block_id,quantity\n");
-                    long total=0;
-                    for(int i=0;i<PALETTE.length;i++)if(counts[i]>0){out.write(PALETTE[i].id+","+counts[i]+"\n");total+=counts[i];}
-                    out.write("TOTAL,"+total+"\n");
+                    long sum=0;
+                    for(int i=0;i<PALETTE.length;i++)if(counts[i]>0){
+                        out.write(PALETTE[i].id+","+counts[i]+"\n");sum+=counts[i];
+                    }
+                    out.write("TOTAL,"+sum+"\n");
                 });
-                int kinds=0;for(long n:counts)if(n>0)kinds++;
-                String report="Plano gerado: "+w+" × "+h+" blocos.\n"+plan+"\n"+materials+"\n\nTotal: "+(w*h)+" blocos; "+kinds+" tipos.\nPasta: Downloads/GLA Client";
-                runOnUiThread(()->{outputStatus.setText(report);generateButton.setEnabled(true);Toast.makeText(this,"Plano exportado.",Toast.LENGTH_LONG).show();});
+                int kinds=0;long placed=0;
+                for(long n:counts){if(n>0)kinds++;placed+=n;}
+                String report="Plano gerado: "+w+" × "+h+" pixels ("+mx+" × "+mz+" mapas).\n"
+                    +"Blocos planejados: "+placed+"\nPixels transparentes ignorados: "+transparent
+                    +"\nOrigem exata: "+ox+", "+oy+", "+oz+"\nRotação: "+(rotation*90)+"°\n\n"
+                    +plan+"\n"+materials+"\n\nTipos de blocos: "+kinds+"\nDownloads/GLA Client";
+                runOnUiThread(()->{outputStatus.setText(report);generateButton.setEnabled(true);Toast.makeText(this,"Plano AutoMapArt exportado.",Toast.LENGTH_LONG).show();});
             }catch(Exception e){
                 String msg=e.getMessage()==null?"Erro desconhecido":e.getMessage();
                 runOnUiThread(()->{outputStatus.setText("Falha: "+msg);generateButton.setEnabled(true);});
             }
         }).start();
+    }
+
+    private void chooseSchematic() {
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent,PICK_SCHEMATIC);
+    }
+
+    private void generateBuildPlan() {
+        if(selectedSchematic==null){chooseSchematic();return;}
+        final int ox,oy,oz,rotation;
+        try {
+            ox=Integer.parseInt(buildOriginXField.getText().toString().trim());
+            oy=Integer.parseInt(buildOriginYField.getText().toString().trim());
+            oz=Integer.parseInt(buildOriginZField.getText().toString().trim());
+            rotation=buildRotationSpinner.getSelectedItemPosition();
+        } catch(NumberFormatException e) {
+            buildResultLabel.setText("Coordenadas inválidas. Use números inteiros para X, Y e Z.");
+            return;
+        }
+        buildPlanButton.setEnabled(false);
+        buildResultLabel.setText("Lendo a estrutura...");
+        final Uri source=selectedSchematic;
+        new Thread(()->{
+            try {
+                InputStream input=getContentResolver().openInputStream(source);
+                if(input==null)throw new IOException("Não foi possível abrir o arquivo.");
+                SchematicImporter.Schematic schematic;
+                try(InputStream stream=input){schematic=SchematicImporter.read(stream);}
+                String stamp=new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date());
+                String plan="GLA-AutoBuild-Plan-"+stamp+".csv";
+                String materials="GLA-AutoBuild-Materials-"+stamp+".csv";
+                saveCsv(plan,out->{
+                    out.write("world_x,world_y,world_z,local_x,local_y,local_z,block_id\n");
+                    for(SchematicImporter.Block block:schematic.blocks){
+                        int rx,rz;
+                        switch(rotation){
+                            case 1:rx=block.z;rz=-block.x;break;
+                            case 2:rx=-block.x;rz=-block.z;break;
+                            case 3:rx=-block.z;rz=block.x;break;
+                            default:rx=block.x;rz=block.z;break;
+                        }
+                        out.write((ox+rx)+","+(oy+block.y)+","+(oz+rz)+","+block.x+","+block.y+","+block.z+","+csvCell(block.id)+"\n");
+                    }
+                });
+                saveCsv(materials,out->{
+                    out.write("block_id,quantity\n");
+                    for(Map.Entry<String,Integer> entry:schematic.materials.entrySet())
+                        out.write(csvCell(entry.getKey())+","+entry.getValue()+"\n");
+                    out.write("TOTAL,"+schematic.blocks.size()+"\n");
+                });
+                String report="Plano AutoBuild gerado.\nDimensões: "+schematic.width+" × "+schematic.height+" × "+schematic.length
+                    +"\nBlocos não vazios: "+schematic.blocks.size()+"\nTipos de blocos: "+schematic.materials.size()
+                    +"\nOrigem exata: "+ox+", "+oy+", "+oz+"\nRotação: "+(rotation*90)+"°\n\n"
+                    +plan+"\n"+materials+"\n\nDownloads/GLA Client";
+                runOnUiThread(()->{buildResultLabel.setText(report);buildPlanButton.setEnabled(true);Toast.makeText(this,"Plano AutoBuild exportado.",Toast.LENGTH_LONG).show();});
+            }catch(Exception e){
+                String msg=e.getMessage()==null?"Erro desconhecido":e.getMessage();
+                runOnUiThread(()->{buildResultLabel.setText("Falha ao importar: "+msg);buildPlanButton.setEnabled(true);});
+            }
+        }).start();
+    }
+
+    private String csvCell(String value) {
+        return "\"" + value.replace("\"","\"\"") + "\"";
+    }
+
+    private String displayName(Uri uri) {
+        try(Cursor cursor=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(cursor!=null&&cursor.moveToFirst()){
+                int column=cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if(column>=0)return cursor.getString(column);
+            }
+        }catch(Exception ignored){}
+        String last=uri.getLastPathSegment();
+        return last==null?"arquivo":last;
+    }
+
+    private EditText coordinateField(String hint,String value) {
+        EditText field=new EditText(this);
+        field.setSingleLine(true);field.setText(value);field.setHint(hint);
+        field.setHintTextColor(0xFF8EA596);field.setTextColor(Color.WHITE);field.setTextSize(14);
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        field.setPadding(dp(10),dp(8),dp(10),dp(8));
+        GradientDrawable bg=new GradientDrawable();bg.setColor(0xFF101D14);bg.setCornerRadius(dp(8));bg.setStroke(dp(1),0x664C8B55);
+        field.setBackground(bg);return field;
+    }
+
+    private Spinner rotationPicker() {
+        Spinner spinner=new Spinner(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
+            new String[]{"0°","90°","180°","270°"});
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);return spinner;
+    }
+
+    private LinearLayout.LayoutParams weightedParams() {
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(48),1f);
+        params.setMargins(0,0,dp(6),0);return params;
     }
 
     private Bitmap decode(Uri uri)throws IOException{
