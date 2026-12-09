@@ -2,20 +2,20 @@ diff --git a/app/src/main/java/org/chimeramc/client/launcher/core/mods/ModManage
 index 76af30d..1111111 100644
 --- a/app/src/main/java/org/chimeramc/client/launcher/core/mods/ModManager.java
 +++ b/app/src/main/java/org/chimeramc/client/launcher/core/mods/ModManager.java
-@@ -4,6 +4,7 @@ import org.chimeramc.client.util.AppExecutors;
+@@ -4,4 +4,5 @@ import org.chimeramc.client.util.AppExecutors;
  import org.chimeramc.client.util.AppLog;
  
 +import android.content.Context;
  import android.os.FileObserver;
  import android.util.Log;
-@@ -28,6 +29,7 @@ import java.io.FileWriter;
+@@ -28,5 +29,6 @@ import java.io.FileWriter;
  import java.io.FileOutputStream;
  import java.io.IOException;
 +import java.io.InputStream;
  import java.lang.reflect.Type;
  import java.util.ArrayList;
  import java.util.Arrays;
-@@ -503,6 +505,63 @@ public class ModManager {
+@@ -503,6 +505,83 @@ public class ModManager {
          notifyModsChanged();
      }
  
@@ -118,7 +118,7 @@ diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strin
 index 4535153..1111111 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
-@@ -1,5 +1,6 @@
+@@ -1,3 +1,4 @@
  <resources>
      <!-- Common -->
 -    <string name="app_name" translatable="false">CaramelClient</string>
@@ -141,7 +141,7 @@ diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
 index 20f4413..1111111 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
-@@ -49,7 +49,8 @@
+@@ -49,5 +49,6 @@
 -    <application
 +    <!-- GLA Client modification: use the GLA green/black launcher icon. -->
 +    <application
@@ -155,7 +155,7 @@ new file mode 100644
 index 0000000..1111111
 --- /dev/null
 +++ b/app/src/main/res/drawable/gla_launcher_icon.xml
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,13 @@
 +<!-- GLA Client modification: green lightning icon on black background. -->
 +<vector xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:width="48dp"
