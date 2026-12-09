@@ -3,16 +3,32 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.gla.client'
     compileSdk 35
+    ndkVersion '27.2.12479018'
     defaultConfig {
         applicationId 'com.gla.client'
         minSdk 28
         targetSdk 34
-        versionCode 1
-        versionName '0.1.0-alpha01'
+        versionCode 2
+        versionName '0.2.0-alpha02'
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+        externalNativeBuild {
+            cmake {
+                arguments '-DGLA_BUILD_TESTS=OFF'
+                cppFlags '-std=c++17'
+            }
+        }
     }
     buildTypes {
         debug { applicationIdSuffix '.debug' }
         release { minifyEnabled false }
+    }
+    externalNativeBuild {
+        cmake {
+            path file('../native-core/CMakeLists.txt')
+            version '3.22.1'
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
