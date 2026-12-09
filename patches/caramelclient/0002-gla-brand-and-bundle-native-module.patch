@@ -20,7 +20,7 @@ index 76af30d..1111111 100644
      }
  
 +    /**
-+     * Installs the GLA native module bundled in this GLA-branded host APK.
++     * GLA Client modification: installs the native module bundled in this APK.
 +     *
 +     * The selected Minecraft instance owns its mods directory. The module is
 +     * copied there before native-mod discovery, then enabled by default only
@@ -103,10 +103,11 @@ diff --git a/app/src/main/java/org/chimeramc/client/launcher/core/minecraft/Mine
 index d1370b3..1111111 100644
 --- a/app/src/main/java/org/chimeramc/client/launcher/core/minecraft/MinecraftRuntimePreparer.kt
 +++ b/app/src/main/java/org/chimeramc/client/launcher/core/minecraft/MinecraftRuntimePreparer.kt
-@@ -109,6 +109,9 @@ object MinecraftRuntimePreparer {
+@@ -109,6 +109,10 @@ object MinecraftRuntimePreparer {
          fileListener.onProgress(34,"Checking mods")
          val modManager = ModManager.getInstance()
          modManager.setCurrentVersion(version)
++        // GLA Client modification: install the bundled module before native-mod discovery.
 +        if (!modManager.installBundledGlaModule(context)) {
 +            fileListener.onLog("Bundled GLA module could not be installed; continuing without it")
 +        }
@@ -117,18 +118,21 @@ diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strin
 index 4535153..1111111 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
-@@ -1,5 +1,5 @@
+@@ -1,5 +1,6 @@
  <resources>
      <!-- Common -->
 -    <string name="app_name" translatable="false">CaramelClient</string>
++    <!-- GLA Client modification: application branding. -->
 +    <string name="app_name" translatable="false">GLA Client</string>
-@@ -48,9 +48,9 @@
+@@ -48,8 +49,8 @@
 -    <string name="copyright">©2024–2026 CaramelClient. Licensed under the Apache License 2.0.</string>
 +    <string name="copyright">GLA Client includes CaramelClient and SweetLoader components, licensed under Apache-2.0. Third-party notices are bundled with the app.</string>
-@@ -50,7 +50,7 @@
+     <string name="font_license">This app uses the Misans font.</string>
 -    <string name="about_footer_github" translatable="false">GitHub: https://github.com/ChimeraAnt-DEV/CaramelClient</string>
 +    <string name="about_footer_github" translatable="false">GLA Client: https://github.com/ssappy956-cloud/GLA-Client</string>
-@@ -54,8 +54,8 @@
+     <string name="quick_actions_title">Quick Actions</string>
+ 
+     <!-- Home screen -->
 -    <string name="home_app_title" translatable="false">CaramelClient</string>
 -    <string name="home_subtitle">Minecraft: Bedrock Edition launcher</string>
 +    <string name="home_app_title" translatable="false">GLA CLIENT</string>
@@ -137,8 +141,10 @@ diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
 index 20f4413..1111111 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
-@@ -49,7 +49,7 @@
-     <application
+@@ -49,7 +49,8 @@
+-    <application
++    <!-- GLA Client modification: use the GLA green/black launcher icon. -->
++    <application
          android:name="org.chimeramc.client.core.minecraft.LauncherApplication"
 -        android:icon="@mipmap/ic_launcher"
 +        android:icon="@drawable/gla_launcher_icon"
@@ -149,7 +155,8 @@ new file mode 100644
 index 0000000..1111111
 --- /dev/null
 +++ b/app/src/main/res/drawable/gla_launcher_icon.xml
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,16 @@
++<!-- GLA Client modification: green lightning icon on black background. -->
 +<vector xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:width="48dp"
 +    android:height="48dp"
