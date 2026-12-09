@@ -31,6 +31,12 @@ long long distance_squared(const BlockPos& a, const BlockPos& b) {
 }
 } // namespace
 
+BlockPos rotate_offset(int x, int z, int quarter_turns) {
+    if (quarter_turns < 0 || quarter_turns > 3)
+        throw std::invalid_argument("quarter_turns must be between 0 and 3.");
+    return rotate_relative(x, z, quarter_turns);
+}
+
 MapArtPlan make_mapart_plan(
     const Image& image,
     const std::vector<HotbarBlock>& hotbar,
