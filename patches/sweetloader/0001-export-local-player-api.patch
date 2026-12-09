@@ -43,16 +43,12 @@ index 1111111..2222222 100644
 +// GLA Client modification: export the existing read-only local-player snapshot API to native modules.
 +
  /**
-  * @file GameLocalPlayer.h
-  * @brief Local-player position/rotation feed for the in-world Voice nametag icons.
-@@
+@@ -33,1 +37,1 @@
 -bool IsLocalPlayerAvailable();
 +PL_EXPORT bool IsLocalPlayerAvailable();
-@@
+@@ -57,1 +61,1 @@
 -bool ReadLocalPlayerPosition(float out[3]);
 +PL_EXPORT bool ReadLocalPlayerPosition(float out[3]);
-@@
+@@ -64,1 +68,1 @@
 -bool ReadLocalPlayerRotation(float out[2]);
 +PL_EXPORT bool ReadLocalPlayerRotation(float out[2]);
- 
- } // namespace pl::runtime
